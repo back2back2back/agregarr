@@ -72,9 +72,8 @@ class PlexSmartCollectionManager {
         filterUri += `&limit=${maxItems}`;
       }
 
-      const uri = `server://${
-        getSettings().plex.machineId
-      }/com.plexapp.plugins.library${filterUri}`;
+      const uri = `server://${getSettings().plex.machineId
+        }/com.plexapp.plugins.library${filterUri}`;
 
       const createUrl = `/library/collections?type=${type}&title=${encodeURIComponent(
         title
@@ -234,9 +233,8 @@ class PlexSmartCollectionManager {
         filterUri += `&limit=${maxItems}`;
       }
 
-      const uri = `server://${
-        getSettings().plex.machineId
-      }/com.plexapp.plugins.library${filterUri}`;
+      const uri = `server://${getSettings().plex.machineId
+        }/com.plexapp.plugins.library${filterUri}`;
 
       // Update the smart collection URI using PUT request
       const updateUrl = `/library/collections/${smartCollectionRatingKey}/items?uri=${encodeURIComponent(
@@ -364,9 +362,8 @@ class PlexSmartCollectionManager {
         filterUri += `&limit=${maxItems}`;
       }
 
-      const uri = `server://${
-        getSettings().plex.machineId
-      }/com.plexapp.plugins.library${filterUri}`;
+      const uri = `server://${getSettings().plex.machineId
+        }/com.plexapp.plugins.library${filterUri}`;
 
       const createUrl = `/library/collections?type=${type}&title=${encodeURIComponent(
         title
@@ -476,9 +473,8 @@ class PlexSmartCollectionManager {
         filterUri += `&limit=${limit}`;
       }
 
-      const uri = `server://${
-        getSettings().plex.machineId
-      }/com.plexapp.plugins.library${filterUri}`;
+      const uri = `server://${getSettings().plex.machineId
+        }/com.plexapp.plugins.library${filterUri}`;
       const createUrl = `/library/collections?type=${type}&title=${encodeURIComponent(
         title
       )}&smart=1&uri=${encodeURIComponent(uri)}&sectionId=${libraryKey}`;
@@ -584,9 +580,8 @@ class PlexSmartCollectionManager {
         filterUri += `&limit=${limit}`;
       }
 
-      const uri = `server://${
-        getSettings().plex.machineId
-      }/com.plexapp.plugins.library${filterUri}`;
+      const uri = `server://${getSettings().plex.machineId
+        }/com.plexapp.plugins.library${filterUri}`;
       const createUrl = `/library/collections?type=${type}&title=${encodeURIComponent(
         title
       )}&smart=1&uri=${encodeURIComponent(uri)}&sectionId=${libraryKey}`;
@@ -738,9 +733,8 @@ class PlexSmartCollectionManager {
         filterUri += `&limit=${maxItems}`;
       }
 
-      const uri = `server://${
-        getSettings().plex.machineId
-      }/com.plexapp.plugins.library${filterUri}`;
+      const uri = `server://${getSettings().plex.machineId
+        }/com.plexapp.plugins.library${filterUri}`;
 
       // Update the smart collection URI using PUT request
       const updateUrl = `/library/collections/${smartCollectionRatingKey}/items?uri=${encodeURIComponent(
@@ -787,6 +781,113 @@ class PlexSmartCollectionManager {
       'recently_added'
     );
   }
-}
 
+  /**
+   * Create a smart collection filtered by director name
+   */
+  public async createGenreCollection(
+    title: string,
+    libraryKey: string,
+    mediaType: 'movie' | 'tv',
+    genreName: string,
+    limit?: number
+  ): Promise<string | null> {
+    try {
+      logger.debug(
+        `Creating genre smart collection "${title}" for library ${libraryKey}`,
+        {
+          label: 'Plex API',
+          title,
+          libraryKey,
+          mediaType,
+          genreName,
+          limit,
+        }
+      );
+
+
+      const type = mediaType === 'movie' ? 1 : 2;
+
+      // Build filter URI: genre filter + exclude placeholders
+      const genreFilter = encodeURIComponent(genreName);
+      let filterUri: string;
+      if (mediaType === 'tv') {
+        const titleFilter = encodeURIComponent('Trailer (Placeholder)');
+        filterUri = `/library/sections/${libraryKey}/all?type=${type}&genre=${genreFilter}&episode.title!=${titleFilter}`;
+      } else {
+        const labelFilter = encodeURIComponent('trailer-placeholder');
+        filterUri = `/library/sections/${libraryKey}/all?type=${type}&genre=${genreFilter}&label!=${labelFilter}`;
+      }
+
+      if (limit && limit > 0) {
+        filterUri += `&limit=${limit}`;
+      }
+
+      const uri = `server://${getSettings().plex.machineId
+        }/com.plexapp.plugins.library${filterUri}`;
+      const createUrl = `/library/collections?type=${type}&title=${encodeURIComponent(
+        title
+      )}&smart=1&uri=${encodeURIComponent(uri)}&sectionId=${libraryKey}`;
+
+      const createResponse = await this.plexApi['safePostQuery'](createUrl);
+      if (
+        !createResponse ||
+        typeof createResponse !== 'object' ||
+        !('MediaContainer' in createResponse)
+      ) {
+        logger.error(
+          'Invalid response when creating genre smart collection',
+          {
+            label: 'Plex API',
+            response: createResponse,
+          }
+        );
+        return null;
+      }
+
+      const mediaContainer = createResponse.MediaContainer as {
+        Metadata?: { ratingKey: string }[];
+      };
+      if (!mediaContainer.Metadata || mediaContainer.Metadata.length === 0) {
+        logger.error(
+          'No metadata returned when creating genre smart collection',
+          {
+            label: 'Plex API',
+            response: createResponse,
+          }
+        );
+        return null;
+      }
+
+      const smartCollectionRatingKey = mediaContainer.Metadata[0].ratingKey;
+
+      // Set the collection to be filtered by user
+      await this.setCollectionUserFilter(smartCollectionRatingKey);
+
+      logger.info(
+        `Successfully created genre smart collection "${title}" with rating key ${smartCollectionRatingKey}`,
+        {
+          label: 'Plex API',
+          title,
+          smartCollectionRatingKey,
+          mediaType,
+          genreName,
+          limit,
+        }
+      );
+
+      return smartCollectionRatingKey;
+    } catch (error) {
+      logger.error(`Error creating genre smart collection "${title}"`, {
+        label: 'Plex API',
+        title,
+        libraryKey,
+        mediaType,
+        genreName,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+}
 export default PlexSmartCollectionManager;
